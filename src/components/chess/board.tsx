@@ -270,8 +270,16 @@ export function ChessBoard() {
                 src={pieceSrc(piece.color, piece.type)}
                 alt=""
                 draggable={false}
-                className={cn("absolute size-[12.5%] object-contain p-[3.5%]", slide && "transition-[left,top] duration-200 ease-out")}
-                style={{ ...at, opacity: dragging === piece.sq ? 0 : 1 }}
+                className={cn(
+                  "absolute size-[12.5%] object-contain",
+                  slide && "transition-[left,top] duration-200 ease-out",
+                )}
+                style={{
+                  ...at,
+                  transform: "scale(1.14)",
+                  transformOrigin: "center",
+                  opacity: dragging === piece.sq ? 0 : 1,
+                }}
               />
             );
           })}
