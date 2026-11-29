@@ -276,7 +276,7 @@ export function ChessBoard() {
                 )}
                 style={{
                   ...at,
-                  transform: "scale(1.14)",
+                  transform: "scale(0.86)",
                   transformOrigin: "center",
                   opacity: dragging === piece.sq ? 0 : 1,
                 }}
