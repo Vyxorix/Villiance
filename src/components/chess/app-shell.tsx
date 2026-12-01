@@ -22,6 +22,7 @@ import { ReviewDialog } from "@/components/chess/review-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { startUpdateChecks } from "@/lib/app-updates";
 import { useEngineBridge } from "@/lib/chess/use-engine";
 import { resumeAudio } from "@/lib/chess/sound";
 import { useGame } from "@/store/game";
@@ -39,6 +40,7 @@ export function AppShell() {
 
   useEffect(() => {
     hydrate();
+    startUpdateChecks();
   }, [hydrate]);
 
   useEffect(() => {

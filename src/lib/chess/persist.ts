@@ -25,6 +25,7 @@ export type Persisted = {
   coaches: PersistedCoach[];
   strength: number;
   clockMs: number;
+  autoUpdate: boolean;
 };
 
 export const persistDefaults: Persisted = {
@@ -46,6 +47,7 @@ export const persistDefaults: Persisted = {
   coaches: [],
   strength: 0,
   clockMs: 0,
+  autoUpdate: true,
 };
 
 export function loadPersist(): Persisted {
@@ -63,6 +65,7 @@ export function loadPersist(): Persisted {
     if (!Array.isArray(merged.coaches)) merged.coaches = [];
     if (!STRENGTHS.some((item) => item.elo === merged.strength)) merged.strength = 0;
     if (!CLOCKS.some((item) => item.ms === merged.clockMs)) merged.clockMs = 0;
+    if (typeof merged.autoUpdate !== "boolean") merged.autoUpdate = true;
     return merged;
   } catch {
     return persistDefaults;

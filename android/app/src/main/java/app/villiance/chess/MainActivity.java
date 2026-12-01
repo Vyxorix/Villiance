@@ -20,6 +20,7 @@ import java.io.IOException;
 public class MainActivity extends Activity {
     private WebView webView;
     private LocalSiteServer site;
+    private AppUpdater updater;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -27,6 +28,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
+        updater = new AppUpdater(this);
         site = new LocalSiteServer();
         try {
             site.start(getAssets());
@@ -51,6 +53,8 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        updater.attach(webView);
+        webView.addJavascriptInterface(new UpdateBridge(updater), "VillianceNative");
 
         final String origin = "http://127.0.0.1:" + site.port() + "/";
         webView.setWebChromeClient(new WebChromeClient());
@@ -72,6 +76,14 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                view.evaluateJavascript(
+                        "window.__villianceUpdate=function(p){try{var d=typeof p==='string'?JSON.parse(p):p;"
+                                + "window.dispatchEvent(new CustomEvent('villiance-update',{detail:d}));}catch(e){}};",
+                        unused -> updater.pushStatus());
             }
 
             @Override
@@ -114,6 +126,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (updater != null) updater.onHostResume();
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
@@ -132,6 +150,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (webView != null) webView.destroy();
+        if (updater != null) updater.detach();
         if (site != null) site.stop();
         super.onDestroy();
     }

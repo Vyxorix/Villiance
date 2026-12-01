@@ -95,6 +95,7 @@ type GameState = {
   lineHint: LineHint | null;
   strength: number;
   clockMs: number;
+  autoUpdate: boolean;
   whiteMs: number;
   blackMs: number;
   outcome: Outcome | null;
@@ -135,6 +136,7 @@ type GameActions = {
   setBoardTheme: (theme: BoardThemeId) => void;
   setRoom: (room: RoomId) => void;
   setCustomBg: (hex: string) => void;
+  setAutoUpdate: (on: boolean) => void;
   startVs: (color: Color | "random") => void;
   startSuggest: () => void;
   startStudies: () => void;
@@ -204,6 +206,7 @@ const initial: GameState = {
   boardTheme: "sage",
   room: "ink",
   customBg: "#1a1c28",
+  autoUpdate: true,
   startEval: null,
   reviewOpen: false,
   reviewing: false,
@@ -288,12 +291,13 @@ export const useGame = create<GameState & GameActions>((set, get) => ({
         threat: null,
         strength: saved.strength,
         clockMs: saved.clockMs,
+        autoUpdate: saved.autoUpdate,
         whiteMs: saved.clockMs,
         blackMs: saved.clockMs,
         outcome: null,
       });
     } catch {
-      set({ movetime: saved.movetime, sound: saved.sound, showCoords: saved.showCoords, boardTheme: saved.boardTheme, room: saved.room, customBg: saved.customBg });
+      set({ movetime: saved.movetime, sound: saved.sound, showCoords: saved.showCoords, boardTheme: saved.boardTheme, room: saved.room, customBg: saved.customBg, autoUpdate: saved.autoUpdate });
     }
   },
 
@@ -318,6 +322,7 @@ export const useGame = create<GameState & GameActions>((set, get) => ({
       coaches: s.plies.flatMap((ply, i) => (ply.coach ? [{ i, uci: ply.uci, note: ply.coach }] : [])),
       strength: s.strength,
       clockMs: s.clockMs,
+      autoUpdate: s.autoUpdate,
     });
   },
 
@@ -716,6 +721,10 @@ export const useGame = create<GameState & GameActions>((set, get) => ({
   },
   setCustomBg: (customBg) => {
     set({ customBg, room: "custom" });
+    get().persistNow();
+  },
+  setAutoUpdate: (autoUpdate) => {
+    set({ autoUpdate });
     get().persistNow();
   },
   startVs: (color) => {

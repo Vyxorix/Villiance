@@ -2,6 +2,7 @@ import { Compass, Library, Settings2, Swords } from "lucide-react";
 import { BOARD_THEMES, ROOMS, inkOf, thinkLabel } from "@/lib/chess/appearance";
 import { CLOCKS, STRENGTHS } from "@/lib/chess/play";
 import { ReviewHome } from "@/components/chess/review-home";
+import { UpdateSettings } from "@/components/chess/updates";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
@@ -278,6 +279,8 @@ function SettingsScreen() {
           onClick={() => useGame.getState().setShowCoords(!showCoords)}
         />
       </section>
+
+      <UpdateSettings />
 
       <section className="rounded-[var(--radius-lg)] border border-border bg-surface p-4 sm:p-5">
         <h2 className="font-display text-xl leading-none">Support</h2>

@@ -15,7 +15,7 @@
     "preview:restart": "node scripts/preview.mjs restart",
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'scripts/**/*.test.mjs' && node scripts/chess-classify.mjs && node scripts/openings-check.mjs && node scripts/review-check.mjs && node scripts/coach-check.mjs && node scripts/review-extra-check.mjs && node scripts/play-check.mjs && node scripts/studies-check.mjs && node --experimental-strip-types scripts/motion-check.mjs && node --experimental-strip-types scripts/public-http-check.mjs",
+    "test": "node --test 'scripts/**/*.test.mjs' && node scripts/chess-classify.mjs && node scripts/openings-check.mjs && node scripts/review-check.mjs && node scripts/coach-check.mjs && node scripts/review-extra-check.mjs && node scripts/play-check.mjs && node scripts/studies-check.mjs && node --experimental-strip-types scripts/motion-check.mjs && node --experimental-strip-types scripts/public-http-check.mjs && node --experimental-strip-types scripts/update-check.mjs",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
