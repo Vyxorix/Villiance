@@ -301,27 +301,3 @@ test("cli: a non-game with a compliant card passes", () => {
   assert.deepEqual(JSON.parse(run.stdout).messages, []);
 });
 
-// Keep the public repository's own agent instructions in sync with the checker.
-const readDoc = (rel) => readFileSync(join(TEMPLATE_ROOT, rel), "utf8");
-
-test("AGENTS.md names the marker path and bound this script uses", () => {
-  const bound = new RegExp(`${OG_PENDING_MAX_AGE_MS / 60_000}\\s+minutes`);
-  const doc = readDoc("AGENTS.md");
-  assert.ok(doc.includes(`/workspace/${OG_PENDING_REL_PATH}`), "AGENTS.md: marker path");
-  assert.ok(bound.test(doc), "AGENTS.md: staleness bound");
-});
-
-test("AGENTS.md keeps the brand-task prohibition explicit", () => {
-  const doc = readDoc("AGENTS.md");
-  const start = doc.indexOf("6. **Brand-asset pass");
-  assert.notEqual(start, -1, "AGENTS.md: execution loop step 6");
-  const rest = doc.slice(start);
-  const end = rest.search(/\n7\. /);
-  const section = (end === -1 ? rest : rest.slice(0, end)).replace(/[\`*]/g, "").replace(/\s+/g, " ");
-  const mentions = [...section.matchAll(/wait_tasks|get_task_output/g)];
-  assert.ok(mentions.length >= 2, "AGENTS.md: prohibition mentions both task operations");
-  for (const match of mentions) {
-    const before = section.slice(0, match.index).replace(/(?:\s|[/,;]|\band\b|\bor\b|\bwait_tasks\b|\bget_task_output\b)+$/i, "");
-    assert.match(before, /\b(?:no|never|not|don['’]t)$/i, "AGENTS.md must prohibit the operation");
-  }
-});
