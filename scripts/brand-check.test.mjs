@@ -316,12 +316,12 @@ test("AGENTS.md keeps the brand-task prohibition explicit", () => {
   const start = doc.indexOf("6. **Brand-asset pass");
   assert.notEqual(start, -1, "AGENTS.md: execution loop step 6");
   const rest = doc.slice(start);
-  const end = rest.search(/\\n7\\. /);
-  const section = (end === -1 ? rest : rest.slice(0, end)).replace(/[`*]/g, "").replace(/\\s+/g, " ");
+  const end = rest.search(/\n7\. /);
+  const section = (end === -1 ? rest : rest.slice(0, end)).replace(/[\`*]/g, "").replace(/\s+/g, " ");
   const mentions = [...section.matchAll(/wait_tasks|get_task_output/g)];
   assert.ok(mentions.length >= 2, "AGENTS.md: prohibition mentions both task operations");
   for (const match of mentions) {
-    const before = section.slice(0, match.index).replace(/(?:\\s|[/,;]|\\band\\b|\\bor\\b|\\bwait_tasks\\b|\\bget_task_output\\b)+$/i, "");
-    assert.match(before, /\\b(?:no|never|not|don['’]t)$/i, "AGENTS.md must prohibit the operation");
+    const before = section.slice(0, match.index).replace(/(?:\s|[/,;]|\band\b|\bor\b|\bwait_tasks\b|\bget_task_output\b)+$/i, "");
+    assert.match(before, /\b(?:no|never|not|don['’]t)$/i, "AGENTS.md must prohibit the operation");
   }
 });
