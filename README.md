@@ -43,7 +43,56 @@ Support is [vyxorix@gmail.com](mailto:vyxorix@gmail.com). Games stay on the devi
 
 Version 1.3 keeps the board inside the app, so play works with no connection. Settings can check GitHub for a newer app, download it, and hand it to Android's installer. Chess.com and Lichess account lookup stays on the website. The screen stays on while the app is open, and the phone back button leaves a game for the menu.
 
-[Download Villiance.apk](https://github.com/Vyxorix/Villiance/releases/tag/v1.3) from the `v1.3` release. Android 7 or newer. Allow installs from the browser if the phone asks. It is signed for sideloading, not listed on the Play Store. The Android project is in `android/`.
+[Download Villiance.apk](https://github.com/Vyxorix/Villiance/releases/tag/v1.3) from the `v1.3` release. Android 7 or newer. Allow installs from the browser if the phone asks. It is signed for sideloading, not listed on the Play Store. The Android project is in `android/`. The next app, 1.3.1, is published only when a version tag is pushed and the signing secret below is set.
+
+Before the installer opens, the app checks:
+
+- The download stays on HTTPS, and only on `github.com` or `*.githubusercontent.com`. Every redirect is checked. Plain HTTP, other hosts, and more than five redirects are refused.
+- A resumed download is accepted only when `Content-Range` starts at the byte already saved and the total size matches the release.
+- The file size matches the release, the ZIP is complete, and the SHA-256 matches when GitHub published one.
+- The package is `app.villiance.chess`, the version code is higher, and the signing certificate matches this install.
+- The previous download is replaced only after those checks pass. A failed download leaves it in place.
+
+Nothing installs silently. Android asks first. There is no automatic rollback after Android has replaced the app.
+
+## Tests
+
+```bash
+npm test
+npm run typecheck
+```
+
+`npm test` includes the update rules. With the Android SDK installed, the same checks also run as a unit test:
+
+```bash
+cd android && gradle :app:testDebugUnitTest
+```
+
+## Build the Android app
+
+```bash
+npm run build
+npm run preview:restart
+node scripts/bundle-android-www.mjs
+cd android && gradle :app:assembleDebug
+```
+
+The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A debug build is signed with the debug keystore on that machine. It can replace an installed Villiance only when that keystore is the one that signed the published app.
+
+## Publish a release
+
+Push a version tag such as `v1.3.1` to `main`'s history. GitHub Actions runs the tests and builds a release APK on pull requests and on pushes to `main`. It creates a GitHub Release, and attaches `Villiance.apk`, only for that tag. A pull request never publishes a release.
+
+The release step refuses to upload an APK unless these repository secrets are set, and unless the APK certificate is the one already on phones (`d2ea2acbebd0b7914cd15ae58eb2aa9968f896343c2b292e0ac2c83a935d60fa`):
+
+| Secret | What it is |
+|---|---|
+| `VILLIANCE_KEYSTORE_BASE64` | Base64 of the keystore that signed 1.2 and 1.3. Required. |
+| `VILLIANCE_KEYSTORE_PASSWORD` | Store password. Defaults to `android` when unset. |
+| `VILLIANCE_KEY_ALIAS` | Key alias. Defaults to `androiddebugkey` when unset. |
+| `VILLIANCE_KEY_PASSWORD` | Key password. Defaults to `android` when unset. |
+
+A different certificate cannot update Villiance in place. The workflow does not print the keystore or the passwords.
 
 ## Run it yourself
 

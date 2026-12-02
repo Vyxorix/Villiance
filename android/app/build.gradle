@@ -2,6 +2,14 @@ plugins {
     id "com.android.application"
 }
 
+def keystoreB64 = System.getenv("VILLIANCE_KEYSTORE_BASE64")
+def hasReleaseKeystore = keystoreB64 != null && !keystoreB64.replaceAll("\\s", "").isEmpty()
+
+def envOr(String name, String fallback) {
+    def value = System.getenv(name)
+    return (value == null || value.trim().isEmpty()) ? fallback : value
+}
+
 android {
     namespace "app.villiance.chess"
     compileSdk 35
@@ -10,14 +18,31 @@ android {
         applicationId "app.villiance.chess"
         minSdk 24
         targetSdk 35
-        versionCode 4
-        versionName "1.3.0"
+        versionCode 5
+        versionName "1.3.1"
+    }
+
+    signingConfigs {
+        villiance {
+            if (hasReleaseKeystore) {
+                def store = new File(buildDir, "signing/villiance.keystore")
+                store.parentFile.mkdirs()
+                store.bytes = java.util.Base64.decoder.decode(keystoreB64.replaceAll("\\s", ""))
+                storeFile store
+                storePassword envOr("VILLIANCE_KEYSTORE_PASSWORD", "android")
+                keyAlias envOr("VILLIANCE_KEY_ALIAS", "androiddebugkey")
+                keyPassword envOr("VILLIANCE_KEY_PASSWORD", "android")
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.villiance
+            }
         }
     }
 
@@ -25,4 +50,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
 }

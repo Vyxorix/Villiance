@@ -1,0 +1,95 @@
+name: Villiance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Frontend tests
+        run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build the site
+        run: npm run build
+
+      - name: Bundle the offline board
+        run: |
+          node scripts/preview.mjs restart
+          node scripts/bundle-android-www.mjs
+          node scripts/preview.mjs stop
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Android unit tests
+        working-directory: android
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Build the release APK
+        working-directory: android
+        env:
+          VILLIANCE_KEYSTORE_BASE64: ${{ secrets.VILLIANCE_KEYSTORE_BASE64 }}
+          VILLIANCE_KEYSTORE_PASSWORD: ${{ secrets.VILLIANCE_KEYSTORE_PASSWORD }}
+          VILLIANCE_KEY_ALIAS: ${{ secrets.VILLIANCE_KEY_ALIAS }}
+          VILLIANCE_KEY_PASSWORD: ${{ secrets.VILLIANCE_KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VILLIANCE_KEYSTORE_BASE64: ${{ secrets.VILLIANCE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VILLIANCE_KEYSTORE_BASE64}" ]; then
+            echo "::error::Refusing to publish. The release APK must be signed with the existing Villiance certificate (SHA-256 d2ea2acbebd0b7914cd15ae58eb2aa9968f896343c2b292e0ac2c83a935d60fa). Set the repository secret VILLIANCE_KEYSTORE_BASE64 to the base64 of that keystore. If the passwords are not the Android debug defaults, also set VILLIANCE_KEYSTORE_PASSWORD, VILLIANCE_KEY_ALIAS (androiddebugkey), and VILLIANCE_KEY_PASSWORD."
+            exit 1
+          fi
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::No signed release APK was produced. An unsigned APK cannot replace the installed app."
+            exit 1
+          fi
+          CERT="$(${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner verify --print-certs "$APK" | awk '/SHA-256 digest:/ { print $NF; exit }')"
+          if [ "$CERT" != "d2ea2acbebd0b7914cd15ae58eb2aa9968f896343c2b292e0ac2c83a935d60fa" ]; then
+            echo "::error::The APK certificate is ${CERT:-missing}, not the Villiance certificate. The release was not published."
+            exit 1
+          fi
+          cp "$APK" Villiance.apk
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" Villiance.apk \
+            --title "Villiance ${TAG#v}" \
+            --notes "Settings can check GitHub for a newer app, download it, and hand it to Android's installer. Android asks before replacing Villiance. Your games stay on the device.
+
+Install this over the previous app. It is signed the same way. Android 7 or newer. Chess.com and Lichess account lookup stays on the website."

@@ -27,6 +27,7 @@ import java.net.URL;
 import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Checks GitHub releases, downloads the APK, and hands it to Android's installer.
@@ -34,9 +35,12 @@ import java.util.concurrent.Executors;
  */
 public final class AppUpdater {
     private static final String PREFS = "villiance_updates";
+    private static final Object DOWNLOAD_GATE = new Object();
+    private static boolean downloadHeld;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService jobs = Executors.newSingleThreadExecutor();
+    private volatile boolean closed;
     private WebView webView;
     private String phase = "idle";
     private String message = "Villiance checks GitHub for a newer version.";
@@ -48,14 +52,23 @@ public final class AppUpdater {
 
     public AppUpdater(Context context) {
         this.context = context.getApplicationContext();
+        ReleasePolicy.recoverFinished(ApkProvider.updateFile(this.context));
     }
 
     public void attach(WebView view) {
+        if (closed) return;
         webView = view;
     }
 
     public void detach() {
         webView = null;
+    }
+
+    /** Stop new work. An in-flight download is allowed to finish, then the executor exits. */
+    public void close() {
+        closed = true;
+        detach();
+        jobs.shutdown();
     }
 
     public synchronized String statusJson() {
@@ -83,6 +96,7 @@ public final class AppUpdater {
     }
 
     public void maybeAutoCheck() {
+        if (closed) return;
         SharedPreferences prefs = prefs();
         boolean enabled = prefs.getBoolean("auto", true);
         long lastOk = prefs.getLong("lastOk", 0);
@@ -99,10 +113,11 @@ public final class AppUpdater {
     }
 
     public void download() {
-        jobs.execute(this::downloadOnWorker);
+        submit(this::downloadOnWorker);
     }
 
     public void install() {
+        if (closed) return;
         main.post(this::installOnMain);
     }
 
@@ -111,6 +126,7 @@ public final class AppUpdater {
     }
 
     public void onHostResume() {
+        if (closed) return;
         boolean changed = false;
         synchronized (this) {
             if ("installing".equals(phase)) {
@@ -123,7 +139,16 @@ public final class AppUpdater {
     }
 
     private void check(boolean manual) {
-        jobs.execute(() -> checkOnWorker(manual));
+        submit(() -> checkOnWorker(manual));
+    }
+
+    private void submit(Runnable job) {
+        if (closed) return;
+        try {
+            jobs.execute(job);
+        } catch (RejectedExecutionException err) {
+            // The activity is already gone.
+        }
     }
 
     private void checkOnWorker(boolean manual) {
@@ -184,6 +209,21 @@ public final class AppUpdater {
     }
 
     private void downloadOnWorker() {
+        if (closed) return;
+        synchronized (DOWNLOAD_GATE) {
+            if (downloadHeld) return;
+            downloadHeld = true;
+        }
+        try {
+            downloadHeldWork();
+        } finally {
+            synchronized (DOWNLOAD_GATE) {
+                downloadHeld = false;
+            }
+        }
+    }
+
+    private void downloadHeldWork() {
         SharedPreferences prefs = prefs();
         String url = prefs.getString("assetUrl", "");
         String digest = prefs.getString("assetDigest", "");
@@ -207,8 +247,11 @@ public final class AppUpdater {
             fail("Could not save the update on this device.", true);
             return;
         }
-        File partial = new File(dir, "villiance-update.apk.partial");
         File done = ApkProvider.updateFile(context);
+        ReleasePolicy.recoverFinished(done);
+        File partial = new File(dir, "villiance-update.apk.partial");
+        File staging = ReleasePolicy.stagingApk(done);
+        if (staging.exists()) staging.delete();
         try {
             if (partial.isFile() && partial.length() > size) partial.delete();
             long have = partial.isFile() ? partial.length() : 0;
@@ -221,7 +264,19 @@ public final class AppUpdater {
                 result.close();
                 result = openDownload(url, 0);
             }
-            if (result.code != 200 && result.code != 206) {
+            if (result.code == 206) {
+                if (!append || ReleasePolicy.acceptContentRange(result.contentRange, have, size) == null) {
+                    result.close();
+                    fail("The download resume did not match the saved file, so it was not added to it.", true);
+                    return;
+                }
+            } else if (result.code == 200) {
+                if (!ReleasePolicy.fullLengthMatches(result.contentLength, size)) {
+                    result.close();
+                    fail("GitHub sent a file that is not the published size.", true);
+                    return;
+                }
+            } else {
                 result.close();
                 fail("GitHub did not send the update.", true);
                 return;
@@ -278,18 +333,23 @@ public final class AppUpdater {
                     return;
                 }
             }
-            if (done.exists() && !done.delete()) {
-                fail("Could not replace the previous download.", true);
-                return;
-            }
-            if (!partial.renameTo(done)) {
+            if (staging.exists() && !staging.delete()) {
                 fail("Could not save the update on this device.", true);
                 return;
             }
-            String block = inspectInstalledPackage(done);
+            if (!partial.renameTo(staging)) {
+                fail("Could not save the update on this device.", true);
+                return;
+            }
+            String block = inspectInstalledPackage(staging);
             if (block != null) {
-                done.delete();
+                staging.delete();
                 fail(block, true);
+                return;
+            }
+            if (!ReleasePolicy.promoteVerified(staging, done)) {
+                staging.delete();
+                fail("Could not save the update on this device.", true);
                 return;
             }
             synchronized (this) {
@@ -309,6 +369,7 @@ public final class AppUpdater {
             if (!"ready".equals(phase) && !"installing".equals(phase)) return;
         }
         File file = ApkProvider.updateFile(context);
+        ReleasePolicy.recoverFinished(file);
         if (!file.isFile()) {
             fail("The update file is missing. Download it again.", true);
             return;
@@ -405,11 +466,19 @@ public final class AppUpdater {
     }
 
     private void publish() {
+        if (closed) return;
         String json = statusJson();
-        WebView view = webView;
+        final WebView view = webView;
         if (view == null) return;
-        String script = "window.__villianceUpdate&&window.__villianceUpdate(" + JSONObject.quote(json) + ")";
-        view.post(() -> view.evaluateJavascript(script, null));
+        final String script = "window.__villianceUpdate&&window.__villianceUpdate(" + JSONObject.quote(json) + ")";
+        view.post(() -> {
+            if (closed || webView != view) return;
+            try {
+                view.evaluateJavascript(script, null);
+            } catch (RuntimeException ignored) {
+                // The page is already gone.
+            }
+        });
     }
 
     private boolean autoCheck() {
@@ -507,12 +576,8 @@ public final class AppUpdater {
     }
 
     private static HttpResult open(String url, boolean api, String range, int hops) throws Exception {
-        if (hops > 5) throw new java.io.IOException("redirects");
-        if (api) {
-            if (!ReleasePolicy.allowedApiUrl(url)) throw new java.io.IOException("api");
-        } else if (!ReleasePolicy.allowedDownloadUrl(url)) {
-            throw new java.io.IOException("url");
-        }
+        if (hops > ReleasePolicy.MAX_REDIRECTS) throw new java.io.IOException("redirects");
+        if (!ReleasePolicy.hopAllowed(url, api)) throw new java.io.IOException(api ? "api" : "url");
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(12000);
@@ -524,12 +589,12 @@ public final class AppUpdater {
         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
             String next = conn.getHeaderField("Location");
             conn.disconnect();
-            if (next == null) throw new java.io.IOException("redirect");
-            URL resolved = new URL(new URL(url), next);
-            return open(resolved.toString(), false, range, hops + 1);
+            ReleasePolicy.Redirect step = ReleasePolicy.nextRedirect(url, api, next, hops + 1);
+            if (!step.ok()) throw new java.io.IOException(step.problem);
+            return open(step.url, false, range, hops + 1);
         }
         InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        return new HttpResult(code, stream, conn);
+        return new HttpResult(code, stream, conn, conn.getHeaderField("Content-Range"), conn.getHeaderField("Content-Length"));
     }
 
     private static String readLimited(InputStream in, int max) throws Exception {
@@ -550,11 +615,15 @@ public final class AppUpdater {
         final int code;
         final InputStream stream;
         final HttpURLConnection conn;
+        final String contentRange;
+        final String contentLength;
 
-        HttpResult(int code, InputStream stream, HttpURLConnection conn) {
+        HttpResult(int code, InputStream stream, HttpURLConnection conn, String contentRange, String contentLength) {
             this.code = code;
             this.stream = stream;
             this.conn = conn;
+            this.contentRange = contentRange;
+            this.contentLength = contentLength;
         }
 
         void close() {

@@ -149,8 +149,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (updater != null) updater.close();
         if (webView != null) webView.destroy();
-        if (updater != null) updater.detach();
         if (site != null) site.stop();
         super.onDestroy();
     }

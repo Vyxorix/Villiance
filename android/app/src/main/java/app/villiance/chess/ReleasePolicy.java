@@ -1,5 +1,7 @@
 package app.villiance.chess;
 
+import java.io.File;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,6 +16,8 @@ public final class ReleasePolicy {
     public static final long AUTO_INTERVAL_MS = 12L * 60 * 60 * 1000;
     public static final long ERROR_COOLDOWN_MS = 15L * 60 * 1000;
     public static final long MAX_APK_BYTES = 80L * 1024 * 1024;
+    /** Follow at most this many redirects. The next one is refused. */
+    public static final int MAX_REDIRECTS = 5;
     public static final String API_URL = "https://api.github.com/repos/Vyxorix/Villiance/releases/latest";
 
     private ReleasePolicy() {}
@@ -273,6 +277,164 @@ public final class ReleasePolicy {
         int cmp = compareVersions(installedVersion, release.version);
         if (cmp == Integer.MIN_VALUE) return -1;
         return cmp;
+    }
+
+    public static boolean hopAllowed(String url, boolean api) {
+        return api ? allowedApiUrl(url) : allowedDownloadUrl(url);
+    }
+
+    /** Absolute URL for a Location header, or null when it is empty or unsafe to parse. */
+    public static String resolveRedirect(String current, String location) {
+        if (current == null || location == null || location.isEmpty()) return null;
+        for (int i = 0; i < location.length(); i++) {
+            char c = location.charAt(i);
+            if (c <= ' ' || c == 0x7f) return null;
+        }
+        try {
+            return new URL(new URL(current), location).toString();
+        } catch (Exception err) {
+            return null;
+        }
+    }
+
+    public static final class Redirect {
+        public final String url;
+        public final String problem;
+
+        private Redirect(String url, String problem) {
+            this.url = url;
+            this.problem = problem == null ? "" : problem;
+        }
+
+        public static Redirect ok(String url) {
+            return new Redirect(url, "");
+        }
+
+        public static Redirect bad(String problem) {
+            return new Redirect(null, problem);
+        }
+
+        public boolean ok() {
+            return url != null && problem.isEmpty();
+        }
+    }
+
+    /**
+     * Where the next request may go. `nextHop` counts redirects already chosen.
+     * The destination is checked before it is returned. After the first hop only
+     * download hosts are allowed, never the API host and never plain HTTP.
+     */
+    public static Redirect nextRedirect(String current, boolean api, String location, int nextHop) {
+        if (nextHop > MAX_REDIRECTS) return Redirect.bad("redirects");
+        if (!hopAllowed(current, api)) return Redirect.bad(api ? "api" : "url");
+        String next = resolveRedirect(current, location);
+        if (next == null || !allowedDownloadUrl(next)) return Redirect.bad("url");
+        return Redirect.ok(next);
+    }
+
+    /** True when Content-Length is absent or exactly the published size. */
+    public static boolean fullLengthMatches(String header, long expectedSize) {
+        if (header == null) return true;
+        String text = header.trim();
+        if (text.isEmpty()) return true;
+        try {
+            return Long.parseLong(text) == expectedSize;
+        } catch (NumberFormatException err) {
+            return false;
+        }
+    }
+
+    /** Inclusive byte span from a Content-Range header. `total` is -1 when the server sends a star. */
+    public static final class ByteRange {
+        public final long start;
+        public final long end;
+        public final long total;
+
+        public ByteRange(long start, long end, long total) {
+            this.start = start;
+            this.end = end;
+            this.total = total;
+        }
+    }
+
+    /**
+     * A 206 body may be appended only when this returns a range.
+     * The first byte must be `offset`, and a known total must be `expectedSize`.
+     */
+    public static ByteRange acceptContentRange(String header, long offset, long expectedSize) {
+        if (header == null || offset < 0 || expectedSize <= 0) return null;
+        String text = header.trim();
+        int space = text.indexOf(' ');
+        if (space <= 0) return null;
+        if (!text.substring(0, space).equalsIgnoreCase("bytes")) return null;
+        String spec = text.substring(space + 1).trim();
+        int slash = spec.indexOf('/');
+        if (slash <= 0 || spec.indexOf('/', slash + 1) >= 0) return null;
+        String span = spec.substring(0, slash).trim();
+        String totalText = spec.substring(slash + 1).trim();
+        int dash = span.indexOf('-');
+        if (dash <= 0) return null;
+        long start;
+        long end;
+        long total;
+        try {
+            start = Long.parseLong(span.substring(0, dash).trim());
+            end = Long.parseLong(span.substring(dash + 1).trim());
+            total = "*".equals(totalText) ? -1L : Long.parseLong(totalText);
+        } catch (NumberFormatException err) {
+            return null;
+        }
+        if (start != offset || end < start) return null;
+        if (total >= 0) {
+            if (total != expectedSize || end >= total) return null;
+        } else if (end >= expectedSize) {
+            return null;
+        }
+        return new ByteRange(start, end, total);
+    }
+
+    public static File backupApk(File finished) {
+        return new File(finished.getParentFile(), finished.getName() + ".bak");
+    }
+
+    public static File stagingApk(File finished) {
+        return new File(finished.getParentFile(), "villiance-update.apk.staging");
+    }
+
+    /** Put a parked APK back if a promote was interrupted. Never deletes a finished file. */
+    public static void recoverFinished(File finished) {
+        if (finished == null) return;
+        File bak = backupApk(finished);
+        if (finished.isFile()) {
+            if (bak.exists()) bak.delete();
+            return;
+        }
+        if (bak.isFile()) bak.renameTo(finished);
+    }
+
+    /**
+     * Move a verified staging file into place. The previous file is parked and
+     * restored if the swap fails, so a bad download cannot erase it first.
+     */
+    public static boolean promoteVerified(File staging, File finished) {
+        if (staging == null || finished == null || !staging.isFile()) return false;
+        if (finished.getParentFile() == null) return false;
+        File bak = backupApk(finished);
+        if (bak.exists() && !bak.delete()) return false;
+        boolean had = finished.exists();
+        if (had && !finished.renameTo(bak)) return false;
+        if (!staging.renameTo(finished)) {
+            if (had) bak.renameTo(finished);
+            return false;
+        }
+        if (bak.exists()) bak.delete();
+        return finished.isFile();
+    }
+
+    /** Drop an unfinished download. The installable APK is not one of these files. */
+    public static void discardIncomplete(File partial, File staging) {
+        if (partial != null && partial.isFile()) partial.delete();
+        if (staging != null && staging.isFile()) staging.delete();
     }
 
     private static boolean truth(Object value) {
