@@ -1,7 +1,7 @@
 import { ClipboardPaste } from "lucide-react";
 import { useState } from "react";
-import { loadChessComGames, type ChessComGame } from "@/lib/chess/chesscom";
-import { loadLichessGames } from "@/lib/chess/lichess-games";
+import { loadChessComGames, loadLichessGames } from "@/lib/chess/public-lookup-client";
+import type { ChessComGame } from "@/lib/chess/chesscom";
 import { runReview } from "@/lib/chess/run-review";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
