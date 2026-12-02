@@ -41,7 +41,7 @@ Support is [vyxorix@gmail.com](mailto:vyxorix@gmail.com). Games stay on the devi
 
 ## Android
 
-Version 1.3 keeps the board inside the app, so play works with no connection. Settings can check GitHub for a newer app, download it, and hand it to Android's installer. Chess.com and Lichess account lookup stays on the website. The screen stays on while the app is open, and the phone back button leaves a game for the menu.
+Version 1.3 keeps the board inside the app, so play and local engine analysis work with no connection. Public Chess.com and Lichess account lookup needs an internet connection and uses Villiance's HTTPS lookup service; the games are then reviewed locally by the bundled engine. Settings can check GitHub for a newer app, download it, and hand it to Android's installer. The screen stays on while the app is open, and the phone back button leaves a game for the menu.
 
 [Download Villiance.apk](https://github.com/Vyxorix/Villiance/releases/tag/v1.3) from the `v1.3` release. Android 7 or newer. Allow installs from the browser if the phone asks. It is signed for sideloading, not listed on the Play Store. The Android project is in `android/`. The next app, 1.3.1, is published only when a version tag is pushed and the signing secret below is set.
 
@@ -57,7 +57,7 @@ Nothing installs silently. Android asks first. There is no automatic rollback af
 
 ## Public account lookup limits
 
-Chess.com and Lichess account lookup is available on the website, not in the offline Android app. The server applies two in-memory limits to these requests:
+Chess.com and Lichess account lookup is available on the website and Android app when online. The Android app calls the public HTTPS endpoints on the Villiance deployment; no login or API key is required. Game analysis itself still runs locally and remains available offline for imported or pasted PGNs. The server applies two in-memory limits to these requests:
 
 - 40 lookup requests per client IP per minute, shared across both providers.
 - 8 requests per provider and username per client IP per minute.
