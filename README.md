@@ -55,6 +55,17 @@ Before the installer opens, the app checks:
 
 Nothing installs silently. Android asks first. There is no automatic rollback after Android has replaced the app.
 
+## Public account lookup limits
+
+Chess.com and Lichess account lookup is available on the website, not in the offline Android app. The server applies two in-memory limits to these requests:
+
+- 40 lookup requests per client IP per minute, shared across both providers.
+- 8 requests per provider and username per client IP per minute.
+
+On Vercel, the client key comes from the platform-provided `x-real-ip` request header. The limiter deliberately does not trust an arbitrary `x-forwarded-for` value. If the trusted header is unavailable, requests share an `unknown` bucket rather than bypassing the limit. IP keys are held only in process memory; this code does not persist or log them.
+
+**Deployment limitation:** these counters are bounded and protect each running server instance, but they are not shared between instances and reset when an instance restarts. They are a useful application-level guard, not a globally enforced abuse limit. A strict cross-instance limit needs a shared rate-limit store or an edge/platform rule. No external database, account, or paid service is added by this implementation.
+
 ## Tests
 
 ```bash
@@ -81,7 +92,7 @@ The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. A debug build is
 
 ## Publish a release
 
-Push a version tag such as `v1.3.1` to `main`'s history. GitHub Actions runs the tests and builds a release APK on pull requests and on pushes to `main`. It creates a GitHub Release, and attaches `Villiance.apk`, only for that tag. A pull request never publishes a release.
+Push a version tag such as `v1.3.1` to `main`'s history. GitHub Actions runs the tests and builds an unsigned debug APK on pull requests and pushes to `main`. A separate release job builds and signs the release APK only for a version tag, then creates a GitHub Release with `Villiance.apk` attached. Pull requests never receive signing secrets or publish releases.
 
 The release step refuses to upload an APK unless these repository secrets are set, and unless the APK certificate is the one already on phones (`d2ea2acbebd0b7914cd15ae58eb2aa9968f896343c2b292e0ac2c83a935d60fa`):
 

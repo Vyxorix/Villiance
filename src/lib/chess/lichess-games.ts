@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import type { ChessComGame } from "./chesscom";
-import { allowLookup, fetchPublic, httpsUrl } from "./public-http";
+import { allowLookup, clientRateLimitKey, fetchPublic, httpsUrl } from "./public-http";
 
 export type LichessLookup =
   | { ok: true; username: string; games: ChessComGame[] }
@@ -58,7 +59,8 @@ export const loadLichessGames = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<LichessLookup> => {
     const username = data.username;
-    if (!allowLookup("all", 40) || !allowLookup(`lichess:${username.toLowerCase()}`)) {
+    const clientKey = clientRateLimitKey(getRequest().headers);
+    if (!allowLookup(`ip:${clientKey}`, 40) || !allowLookup(`ip:${clientKey}:lichess:${username.toLowerCase()}`)) {
       return { ok: false, error: "Too many lookups. Wait a moment." };
     }
     const url = httpsUrl(

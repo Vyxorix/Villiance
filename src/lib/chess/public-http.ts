@@ -1,18 +1,52 @@
 /** Strict fetch helper for the public Chess.com and Lichess lookups. */
 
-const windows = new Map<string, number[]>();
+type RateWindow = { startedAt: number; windowMs: number; count: number };
 
+const windows = new Map<string, RateWindow>();
+const MAX_WINDOWS = 1_000;
+let callsSincePrune = 0;
+
+/**
+ * Read Vercel's edge-provided client address. Do not fall back to an arbitrary
+ * x-forwarded-for value: clients can forge that header outside a trusted proxy.
+ */
+export function clientRateLimitKey(headers: Headers): string {
+  const ip = headers.get("x-real-ip")?.trim();
+  if (!ip || ip.length > 64 || !/^[0-9a-fA-F:.]+$/.test(ip)) return "unknown";
+  return ip.toLowerCase();
+}
+
+function pruneWindows(now: number): void {
+  for (const [key, window] of windows) {
+    if (now - window.startedAt >= window.windowMs) windows.delete(key);
+  }
+  while (windows.size > MAX_WINDOWS) {
+    const oldest = windows.keys().next().value;
+    if (oldest === undefined) break;
+    windows.delete(oldest);
+  }
+}
+
+/** Fixed-window limiter. State is bounded and local to this server instance. */
 export function allowLookup(key: string, limit = 8, windowMs = 60_000, now = Date.now()): boolean {
-  const recent = (windows.get(key) ?? []).filter((at) => now - at < windowMs);
-  if (recent.length >= limit) {
-    windows.set(key, recent);
+  if (!key || !Number.isSafeInteger(limit) || limit < 1 || !Number.isFinite(windowMs) || windowMs < 1) {
     return false;
   }
-  recent.push(now);
-  windows.set(key, recent);
-  if (windows.size > 400) {
-    const oldest = windows.keys().next().value;
-    if (oldest) windows.delete(oldest);
+
+  let current = windows.get(key);
+  if (!current || now - current.startedAt >= current.windowMs) {
+    current = { startedAt: now, windowMs, count: 0 };
+  }
+  if (current.count >= limit) return false;
+
+  current.count += 1;
+  windows.delete(key);
+  windows.set(key, current);
+
+  callsSincePrune += 1;
+  if (callsSincePrune >= 64 || windows.size > MAX_WINDOWS) {
+    callsSincePrune = 0;
+    pruneWindows(now);
   }
   return true;
 }
