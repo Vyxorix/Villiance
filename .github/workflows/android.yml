@@ -90,6 +90,8 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           gh release create "$TAG" Villiance.apk \
             --title "Villiance ${TAG#v}" \
-            --notes "Settings can check GitHub for a newer app, download it, and hand it to Android's installer. Android asks before replacing Villiance. Your games stay on the device.
+            --notes-file - <<'NOTES'
+          Settings can check GitHub for a newer app, download it, and hand it to Android's installer. Android asks before replacing Villiance. Your games stay on the device.
 
-Install this over the previous app. It is signed the same way. Android 7 or newer. Chess.com and Lichess account lookup stays on the website."
+          Install this over the previous app. It is signed the same way. Android 7 or newer. Chess.com and Lichess account lookup stays on the website.
+          NOTES
