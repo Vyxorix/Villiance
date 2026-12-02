@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { allowLookup, chessComArchive, fetchPublic } from "./public-http";
+import { getRequest } from "@tanstack/react-start/server";
+import { allowLookup, chessComArchive, clientRateLimitKey, fetchPublic } from "./public-http";
 
 export type ChessComGame = {
   id: string;
@@ -81,7 +82,8 @@ export const loadChessComGames = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<ChessComLookup> => {
     const username = data.username;
-    if (!allowLookup("all", 40) || !allowLookup(`chesscom:${username.toLowerCase()}`)) {
+    const clientKey = clientRateLimitKey(getRequest().headers);
+    if (!allowLookup(`ip:${clientKey}`, 40) || !allowLookup(`ip:${clientKey}:chesscom:${username.toLowerCase()}`)) {
       return { ok: false, error: "Too many lookups. Wait a moment." };
     }
     try {
