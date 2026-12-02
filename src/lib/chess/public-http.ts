@@ -70,7 +70,7 @@ export function chessComArchive(username: string, raw: string): string | null {
   const path = url.pathname.toLowerCase();
   const prefix = `/pub/player/${username.toLowerCase()}/games/`;
   if (!path.startsWith(prefix)) return null;
-  if (!/^\\/pub\\/player\\/[a-z0-9][a-z0-9_-]{1,24}\\/games\\/\\d{4}\\/(0[1-9]|1[0-2])$/.test(path)) return null;
+  if (!/^\/pub\/player\/[a-z0-9][a-z0-9_-]{1,24}\/games\/\d{4}\/(0[1-9]|1[0-2])$/.test(path)) return null;
   url.search = "";
   url.hash = "";
   return url.toString();
