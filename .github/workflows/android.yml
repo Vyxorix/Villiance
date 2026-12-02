@@ -4,14 +4,18 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v*"]
 
+# CI only needs read access. The release job below gets write access only
+# for version-tag builds.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   checks:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
 
@@ -39,9 +43,10 @@ jobs:
 
       - name: Bundle the offline board
         run: |
+          set -euo pipefail
           node scripts/preview.mjs restart
+          trap 'node scripts/preview.mjs stop' EXIT
           node scripts/bundle-android-www.mjs
-          node scripts/preview.mjs stop
 
       - uses: android-actions/setup-android@v4
 
@@ -56,7 +61,63 @@ jobs:
         working-directory: android
         run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Build the release APK
+      # Build an unsigned debug APK in ordinary CI. Never expose the release
+      # signing keystore to pull-request code.
+      - name: Build debug APK
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate version tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags must use vMAJOR.MINOR.PATCH (for example v1.3.1)."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build the site
+        run: npm run build
+
+      - name: Bundle the offline board
+        run: |
+          set -euo pipefail
+          node scripts/preview.mjs restart
+          trap 'node scripts/preview.mjs stop' EXIT
+          node scripts/bundle-android-www.mjs
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build signed release APK
         working-directory: android
         env:
           VILLIANCE_KEYSTORE_BASE64: ${{ secrets.VILLIANCE_KEYSTORE_BASE64 }}
@@ -65,28 +126,32 @@ jobs:
           VILLIANCE_KEY_PASSWORD: ${{ secrets.VILLIANCE_KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon
 
-      - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Verify release certificate
         env:
-          GH_TOKEN: ${{ github.token }}
           VILLIANCE_KEYSTORE_BASE64: ${{ secrets.VILLIANCE_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [ -z "${VILLIANCE_KEYSTORE_BASE64}" ]; then
-            echo "::error::Refusing to publish. The release APK must be signed with the existing Villiance certificate (SHA-256 d2ea2acbebd0b7914cd15ae58eb2aa9968f896343c2b292e0ac2c83a935d60fa). Set the repository secret VILLIANCE_KEYSTORE_BASE64 to the base64 of that keystore. If the passwords are not the Android debug defaults, also set VILLIANCE_KEYSTORE_PASSWORD, VILLIANCE_KEY_ALIAS (androiddebugkey), and VILLIANCE_KEY_PASSWORD."
+            echo "::error::Refusing to publish. Set VILLIANCE_KEYSTORE_BASE64 to the existing Villiance keystore. If needed, also set VILLIANCE_KEYSTORE_PASSWORD, VILLIANCE_KEY_ALIAS, and VILLIANCE_KEY_PASSWORD."
             exit 1
           fi
           APK="android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK" ]; then
-            echo "::error::No signed release APK was produced. An unsigned APK cannot replace the installed app."
+            echo "::error::No signed release APK was produced."
             exit 1
           fi
-          CERT="$(${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner verify --print-certs "$APK" | awk '/SHA-256 digest:/ { print $NF; exit }')"
+          CERT="$("${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk '/SHA-256 digest:/ { print $NF; exit }')"
           if [ "$CERT" != "d2ea2acbebd0b7914cd15ae58eb2aa9968f896343c2b292e0ac2c83a935d60fa" ]; then
-            echo "::error::The APK certificate is ${CERT:-missing}, not the Villiance certificate. The release was not published."
+            echo "::error::The APK certificate is ${CERT:-missing}, not the existing Villiance certificate."
             exit 1
           fi
-          cp "$APK" Villiance.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp android/app/build/outputs/apk/release/app-release.apk Villiance.apk
           TAG="${GITHUB_REF_NAME}"
           gh release create "$TAG" Villiance.apk \
             --title "Villiance ${TAG#v}" \
