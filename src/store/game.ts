@@ -204,7 +204,7 @@ const initial: GameState = {
   screen: "home",
   settingsBack: "home",
   boardTheme: "sage",
-  room: "ink",
+  room: "paper",
   customBg: "#1a1c28",
   autoUpdate: true,
   startEval: null,
