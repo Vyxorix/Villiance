@@ -41,7 +41,7 @@ export const persistDefaults: Persisted = {
   sound: true,
   showCoords: true,
   boardTheme: "sage",
-  room: "ink",
+  room: "paper",
   customBg: "#1a1c28",
   screen: "home",
   coaches: [],
