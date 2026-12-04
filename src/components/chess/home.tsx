@@ -126,6 +126,10 @@ export function HomeScreen() {
         <a className="underline decoration-border underline-offset-2" href="mailto:vyxorix@gmail.com">
           vyxorix@gmail.com
         </a>
+        <span className="mx-2">·</span>
+        <a className="underline decoration-border underline-offset-2" href="https://villiance.vercel.app/policy">
+          Privacy policy
+        </a>
       </p>
     </div>
   );
@@ -287,12 +291,20 @@ function SettingsScreen() {
         <p className="mt-2 text-sm leading-relaxed text-muted">
           A bug, a position, or an idea. Your games stay on this device.
         </p>
-        <a
-          className="mt-3 inline-block text-sm underline decoration-border underline-offset-4"
-          href="mailto:vyxorix@gmail.com"
-        >
-          vyxorix@gmail.com
-        </a>
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          <a
+            className="underline decoration-border underline-offset-4"
+            href="mailto:vyxorix@gmail.com"
+          >
+            vyxorix@gmail.com
+          </a>
+          <a
+            className="underline decoration-border underline-offset-4"
+            href="https://villiance.vercel.app/policy"
+          >
+            Privacy policy
+          </a>
+        </div>
       </section>
     </div>
   );
