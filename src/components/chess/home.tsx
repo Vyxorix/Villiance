@@ -294,6 +294,7 @@ function SettingsScreen() {
         <h2 className="font-display text-xl leading-none">Support</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           A bug, a position, or an idea. Your games stay on this device.
+          VILLIANCE is free software under GNU GPL v3 and is provided without warranty.
         </p>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
           <a
