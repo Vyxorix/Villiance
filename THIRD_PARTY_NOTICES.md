@@ -41,8 +41,8 @@ component's own licence text.
 
 ## Libraries and fonts
 
-The exact resolved package versions are recorded in `package-lock.json`. Direct
-runtime dependencies include:
+The exact resolved package versions are recorded in `package-lock.json`. Notable
+direct dependencies (runtime unless marked development) include:
 
 | Component | Resolved version | Licence |
 |---|---:|---|
@@ -58,12 +58,26 @@ runtime dependencies include:
 | `typescript` | 5.9.3 | Apache-2.0 |
 | `playwright` (development) | 1.63.0 | Apache-2.0 |
 
-Most other direct dependencies in the lockfile use MIT. The lockfile also records
-transitive packages under MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD,
-MPL-2.0, OFL-1.1, BlueOak-1.0.0, Python-2.0, CC-BY-4.0, and Unlicense. Some are
-build/test tools and may not be included in the shipped app. Check the resolved
-lockfile and the package's own licence file before redistributing a dependency or
-changing dependency versions.
+Most other direct dependencies in the lockfile use MIT. The current lockfile contains 461 resolved package entries, including transitive
+and development dependencies. Notable additional licence metadata includes:
+
+| Package | Resolved version | Licence | Notes |
+|---|---:|---|---|
+| `@isaacs/nonrecursive-glob-match` | 1.1.0 | BlueOak-1.0.0 | Transitive |
+| `minimatch` (nested under typescript-eslint) | 11.0.9 | BlueOak-1.0.0 | Development tool |
+| `lru-cache` (nested under Nitro) | 11.5.3 | BlueOak-1.0.0 | Transitive |
+| `argparse` | 2.0.1 | Python-2.0 | Transitive |
+| `caniuse-lite` | 1.0.30001814 | CC-BY-4.0 | Browser-compatibility data |
+| `isbot` | 5.2.2 | Unlicense | Transitive |
+| `victory-vendor` | 36.9.2 | MIT AND ISC | Transitive |
+| `lightningcss` platform packages | 1.32.0 / 1.33.0 | MPL-2.0 | Build tooling |
+
+The lockfile also records MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause and
+0BSD packages. Some entries are build/test tools or platform-specific binaries
+that may not be included in the shipped app. This is a repository-level first-pass
+inventory, not a generated bill of materials for the final web bundle or APK.
+Recheck the package's own licence file and regenerate this inventory whenever
+dependencies change.
 
 Font files are distributed under the SIL Open Font License; retain the font
 copyright and OFL notices supplied by the respective font packages.
