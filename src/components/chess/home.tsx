@@ -130,6 +130,10 @@ export function HomeScreen() {
         <a className="underline decoration-border underline-offset-2" href="https://villiance.vercel.app/policy">
           Privacy policy
         </a>
+        <span className="mx-2">·</span>
+        <a className="underline decoration-border underline-offset-2" href="https://github.com/Vyxorix/Villiance/blob/main/LICENSE">
+          License
+        </a>
       </p>
     </div>
   );
@@ -303,6 +307,18 @@ function SettingsScreen() {
             href="https://villiance.vercel.app/policy"
           >
             Privacy policy
+          </a>
+          <a
+            className="underline decoration-border underline-offset-4"
+            href="https://github.com/Vyxorix/Villiance/blob/main/LICENSE"
+          >
+            GNU GPL v3
+          </a>
+          <a
+            className="underline decoration-border underline-offset-4"
+            href="https://github.com/Vyxorix/Villiance/blob/main/THIRD_PARTY_NOTICES.md"
+          >
+            Third-party notices
           </a>
         </div>
       </section>
