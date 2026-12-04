@@ -115,3 +115,8 @@ npm run dev
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
 
 The board is TypeScript. Positions use chess.js. Search is Stockfish compiled to WebAssembly. The deployed app is the same project on Vercel.
+
+
+## License
+
+VILLIANCE is licensed under the [GNU General Public License v3.0](LICENSE). Third-party components, fonts, chess artwork, and opening data retain their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
